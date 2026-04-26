@@ -37,3 +37,29 @@ def create_new_chat():
 
     st.session_state.chat_order.insert(0, chat_id)
     st.session_state.current_chat = chat_id
+
+
+def delete_current_chat():
+    current = st.session_state.current_chat
+
+    if current in st.session_state.chat_order:
+        st.session_state.chat_order.remove(current)
+
+    st.session_state.chats.pop(current, None)
+
+    if st.session_state.chat_order:
+        st.session_state.current_chat = st.session_state.chat_order[0]
+    else:
+        create_new_chat()
+
+
+def update_chat_title(chat, question: str, max_length: int = 50):
+    if chat["title"] != "New Chat":
+        return
+
+    title = question.strip()
+
+    if len(title) > max_length:
+        title = title[:max_length].rsplit(" ", 1)[0] + "..."
+
+    chat["title"] = title

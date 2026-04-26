@@ -11,6 +11,11 @@ os.makedirs(SESSION_DIR, exist_ok=True)
 
 def initialize_cookies():
     cookie_password = os.getenv("COOKIE_SECRET")
+
+    if not cookie_password:
+        st.error("COOKIE_SECRET is not set. Add it to your environment or .env file.")
+        st.stop()
+
     cookies = EncryptedCookieManager(prefix="docuchat_", password=cookie_password)
     if not cookies.ready():
         st.stop()
@@ -33,6 +38,11 @@ def get_session_file():
     )
 
 def save_session():
+    session_file = get_session_file()
+
+    if not session_file:
+        return
+
     api_key = st.session_state.get("api_key")
     encrypted_key = encrypt_key(api_key) if api_key else None
     data = {
@@ -41,10 +51,11 @@ def save_session():
         "chats": st.session_state.get("chats"),
         "chat_order": st.session_state.get("chat_order"),
         "current_chat": st.session_state.get("current_chat"),
-        "active_files": list(st.session_state.get("active_files", []))
+        "active_files": list(st.session_state.get("active_files", [])),
+        "active_file_hashes": st.session_state.get("active_file_hashes", {}),
     }
 
-    with open(get_session_file(), "w") as f:
+    with open(session_file, "w") as f:
         json.dump(data, f)
 
 
@@ -69,3 +80,4 @@ def load_session():
     st.session_state.chat_order = data.get("chat_order", [])
     st.session_state.current_chat = data.get("current_chat")
     st.session_state.active_files = set(data.get("active_files", []))
+    st.session_state.active_file_hashes = data.get("active_file_hashes", {})

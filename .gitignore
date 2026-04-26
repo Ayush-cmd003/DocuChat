@@ -144,6 +144,10 @@ ENV/
 env.bak/
 venv.bak/
 
+# DocuChat runtime state
+sessions/
+docuchat_vector_db/
+
 # Spyder project settings
 .spyderproject
 .spyproject
