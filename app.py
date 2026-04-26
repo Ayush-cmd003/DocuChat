@@ -28,6 +28,7 @@ from services.vector_store import (
 from utils.chat_manager import (
     create_new_chat,
     delete_current_chat,
+    ensure_chat_document_state,
     initialize_session,
     update_chat_title,
 )
@@ -75,44 +76,56 @@ def setup_session() -> None:
 
     initialize_session()
 
-    if "vector_path" not in st.session_state:
-        st.session_state.vector_path = os.path.join(
-            VECTOR_DB_PATH,
-            f"session_{st.session_state.session_id}",
-        )
-
-    os.makedirs(st.session_state.vector_path, exist_ok=True)
-
-    if "active_files" not in st.session_state:
-        st.session_state.active_files = set()
-
-    if "active_file_hashes" not in st.session_state:
-        st.session_state.active_file_hashes = {}
-
     if not st.session_state.chats:
         create_new_chat()
 
     if st.session_state.current_chat not in st.session_state.chats:
         create_new_chat()
 
+    chat = st.session_state.chats[st.session_state.current_chat]
+    ensure_chat_document_state(chat)
+
+    st.session_state.vector_path = get_current_chat_vector_path()
+    os.makedirs(st.session_state.vector_path, exist_ok=True)
+
+
+def get_current_chat_vector_path() -> str:
+    return os.path.join(
+        VECTOR_DB_PATH,
+        f"session_{st.session_state.session_id}",
+        st.session_state.current_chat,
+    )
+
+
+def get_active_documents() -> dict[str, str]:
+    chat = st.session_state.chats[st.session_state.current_chat]
+    return ensure_chat_document_state(chat)
+
 
 def load_rag_resources():
     with st.spinner("Loading embedding model..."):
         embeddings = load_embeddings()
 
-    if st.session_state.get("vector_store") is None:
+    current_chat = st.session_state.current_chat
+    needs_reload = (
+        st.session_state.get("vector_store") is None
+        or st.session_state.get("vector_store_chat_id") != current_chat
+    )
+
+    if needs_reload:
         with st.spinner("Loading document database..."):
             st.session_state.vector_store = load_vector_store(
                 embeddings,
                 st.session_state.vector_path,
             )
+            st.session_state.vector_store_chat_id = current_chat
 
     return embeddings
 
 
 def remove_uploaded_file(filename: str, embeddings) -> None:
-    st.session_state.active_files.discard(filename)
-    st.session_state.active_file_hashes.pop(filename, None)
+    documents = get_active_documents()
+    documents.pop(filename, None)
     st.session_state.vector_store = remove_documents_by_source(
         st.session_state.vector_store,
         filename,
@@ -121,6 +134,7 @@ def remove_uploaded_file(filename: str, embeddings) -> None:
         embeddings,
         st.session_state.vector_path,
     )
+    st.session_state.vector_store_chat_id = st.session_state.current_chat
     save_session()
 
 
@@ -134,9 +148,10 @@ def handle_uploaded_files(files, embeddings) -> None:
             continue
 
         file_hash = get_file_hash(file)
+        documents = get_active_documents()
 
-        is_duplicate_name = file.name in st.session_state.active_files
-        is_duplicate_hash = file_hash in st.session_state.active_file_hashes.values()
+        is_duplicate_name = file.name in documents
+        is_duplicate_hash = file_hash in documents.values()
 
         if is_duplicate_name or is_duplicate_hash:
             st.toast(f"{file.name} is already uploaded.")
@@ -155,8 +170,7 @@ def handle_uploaded_files(files, embeddings) -> None:
             file.name,
             st.session_state.vector_path,
         )
-        st.session_state.active_files.add(file.name)
-        st.session_state.active_file_hashes[file.name] = file_hash
+        documents[file.name] = file_hash
         save_session()
 
 
@@ -174,10 +188,12 @@ def render_sidebar(embeddings) -> None:
 
         handle_uploaded_files(files, embeddings)
 
-        if st.session_state.active_files:
+        documents = get_active_documents()
+
+        if documents:
             st.markdown("### Uploaded")
 
-            for filename in sorted(st.session_state.active_files):
+            for filename in sorted(documents):
                 name_col, remove_col = st.columns([0.82, 0.18])
 
                 with name_col:
@@ -213,6 +229,8 @@ def render_sidebar(embeddings) -> None:
 
             if st.button(label, key=f"chat_{chat_id}", use_container_width=True, disabled=disable_buttons):
                 st.session_state.current_chat = chat_id
+                st.session_state.vector_store = None
+                st.session_state.vector_store_chat_id = None
                 save_session()
                 st.rerun()
 
@@ -229,6 +247,9 @@ def render_chat_header(chat) -> None:
     with delete_col:
         if st.button("", icon=":material/delete:", help="Delete Chat"):
             delete_current_chat()
+            st.session_state.vector_store = None
+            st.session_state.vector_store_chat_id = None
+            st.session_state.vector_path = get_current_chat_vector_path()
             save_session()
             st.rerun()
 
@@ -242,6 +263,7 @@ def render_chat_header(chat) -> None:
             st.session_state.api_key = None
             st.session_state.key_valid = False
             st.session_state.vector_store = None
+            st.session_state.vector_store_chat_id = None
             st.rerun()
 
     st.divider()
@@ -341,7 +363,7 @@ def answer_question(question: str, chat, messages, llm) -> None:
         append_assistant_message(messages, GREETING_RESPONSE)
         return
 
-    if not st.session_state.active_files:
+    if not get_active_documents():
         append_assistant_message(messages, NO_DOCUMENTS_RESPONSE)
         return
 

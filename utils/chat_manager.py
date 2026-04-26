@@ -32,7 +32,8 @@ def create_new_chat():
 
     st.session_state.chats[chat_id] = {
         "messages": messages,
-        "title": "New Chat"
+        "title": "New Chat",
+        "documents": {},
     }
 
     st.session_state.chat_order.insert(0, chat_id)
@@ -63,3 +64,10 @@ def update_chat_title(chat, question: str, max_length: int = 50):
         title = title[:max_length].rsplit(" ", 1)[0] + "..."
 
     chat["title"] = title
+
+
+def ensure_chat_document_state(chat):
+    if "documents" not in chat:
+        chat["documents"] = {}
+
+    return chat["documents"]

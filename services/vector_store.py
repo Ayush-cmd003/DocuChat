@@ -1,4 +1,7 @@
 import os
+
+os.environ.setdefault("PROTOCOL_BUFFERS_PYTHON_IMPLEMENTATION", "python")
+
 import streamlit as st
 import shutil
 import uuid

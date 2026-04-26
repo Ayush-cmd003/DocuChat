@@ -51,8 +51,6 @@ def save_session():
         "chats": st.session_state.get("chats"),
         "chat_order": st.session_state.get("chat_order"),
         "current_chat": st.session_state.get("current_chat"),
-        "active_files": list(st.session_state.get("active_files", [])),
-        "active_file_hashes": st.session_state.get("active_file_hashes", {}),
     }
 
     with open(session_file, "w") as f:
@@ -79,5 +77,14 @@ def load_session():
     st.session_state.chats = data.get("chats", {})
     st.session_state.chat_order = data.get("chat_order", [])
     st.session_state.current_chat = data.get("current_chat")
-    st.session_state.active_files = set(data.get("active_files", []))
-    st.session_state.active_file_hashes = data.get("active_file_hashes", {})
+
+    old_active_files = data.get("active_files", [])
+    old_file_hashes = data.get("active_file_hashes", {})
+
+    if old_active_files and st.session_state.current_chat in st.session_state.chats:
+        chat = st.session_state.chats[st.session_state.current_chat]
+        chat.setdefault("documents", {})
+
+        if not chat["documents"]:
+            for filename in old_active_files:
+                chat["documents"][filename] = old_file_hashes.get(filename, "")
